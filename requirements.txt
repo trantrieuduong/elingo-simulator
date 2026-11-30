@@ -3,3 +3,4 @@ pymongo
 python-dotenv
 bcrypt
 websocket-client
+python-socks

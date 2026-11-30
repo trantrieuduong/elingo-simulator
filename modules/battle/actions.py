@@ -92,11 +92,11 @@ def _player_loop(
 
 
 def play_match(ctx: Context) -> None:
-    """Ghép 2 user qua phòng đấu STOMP và chơi hết 1 trận (MULTIPLE_CHOICE hoặc TYPING)."""
+    """Ghép 2 user qua hàng đợi RANDOM (/app/battle/queue/join) và chơi hết 1 trận."""
     if not ctx.api.token:
         return
 
-    mode = ctx.rand.choice(["MULTIPLE_CHOICE", "TYPING"])
+    mode = "MULTIPLE_CHOICE" if ctx.rand.random() < 0.7 else "TYPING"
     pool = UserPool()
     opponent: dict[str, Any] | None = None
     opponent_api: ApiClient | None = None
@@ -119,26 +119,16 @@ def play_match(ctx: Context) -> None:
         p1_stomp = StompClient(ctx.api.token, proxy=ctx.api.proxy)
         p2_stomp = StompClient(opponent_api.token, proxy=ctx.api.proxy)
         if not p1_stomp.connect() or not p2_stomp.connect():
+            logger.warning("Không thể kết nối STOMP cho trận %s (user=%s)", mode, ctx.user.get("username"))
             return
 
         p1_stomp.subscribe("/user/queue/battle")
         p2_stomp.subscribe("/user/queue/battle")
+        time.sleep(0.2)
 
-        p1_stomp.send_json("/app/battle/room/create", {"mode": mode})
-
-        room_code: str | None = None
-        wait_until = time.monotonic() + 5.0
-        while time.monotonic() < wait_until:
-            envelope = p1_stomp.receive_event(timeout=0.5)
-            if envelope and envelope.get("event") == "room:created":
-                data = envelope.get("data") or {}
-                room_code = data.get("roomCode")
-                break
-
-        if not room_code:
-            return
-
-        p2_stomp.send_json("/app/battle/room/join", {"roomCode": room_code})
+        p1_stomp.send_json("/app/battle/queue/join", {"mode": mode})
+        time.sleep(0.2)
+        p2_stomp.send_json("/app/battle/queue/join", {"mode": mode})
 
         done_event = threading.Event()
         t1 = threading.Thread(
