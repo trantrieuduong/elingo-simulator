@@ -1,0 +1,5 @@
+httpx
+pymongo
+python-dotenv
+bcrypt
+websocket-client

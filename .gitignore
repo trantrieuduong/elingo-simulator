@@ -1,0 +1,8 @@
+.env
+logs/*
+!logs/.gitkeep
+data/metrics.db
+data/*.sql
+__pycache__/
+*.py[cod]
+.venv/
