@@ -22,12 +22,14 @@ SEPAY_SECRET_KEY: str = os.getenv("SEPAY_SECRET_KEY", "")
 REQUEST_TIMEOUT: float = 15.0
 
 WEIGHTS: dict[str, float] = {
-    "vocabulary.review_card": 0.9,
+    "vocabulary.review_card": 0.6,
+    "vocabulary.study_other_deck": 0.25,
     "vocabulary.list_decks": 0.5,
     "vocabulary.list_topics": 0.4,
     "vocabulary.star_card": 0.15,
     "vocabulary.hide_card": 0.05,
     "vocabulary.create_user_deck": 0.05,
+    "vocabulary.publish_user_deck": 0.05,
     "community.browse_feed": 0.7,
     "community.view_post_detail": 0.6,
     "community.like_post": 0.6,

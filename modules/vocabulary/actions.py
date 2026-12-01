@@ -83,8 +83,26 @@ def _extract_data(response: Any) -> Any:
     return payload.get("data")
 
 
-def _pick_random_deck(ctx: Context, owner_type: str = "SYSTEM") -> dict[str, Any] | None:
-    """Lấy danh sách bộ từ và chọn ngẫu nhiên 1 bộ từ."""
+def _get_current_user_id(ctx: Context) -> int | None:
+    """Lấy ID của người dùng hiện tại."""
+    resp = ctx.api.get(
+        "/users/me",
+        path_template="/users/me",
+        module="vocabulary",
+    )
+    data = _extract_data(resp)
+    if not isinstance(data, dict):
+        return None
+    user_id = data.get("id")
+    return int(user_id) if user_id is not None else None
+
+
+def _pick_random_deck(
+    ctx: Context,
+    owner_type: str = "SYSTEM",
+    exclude_owner_id: int | None = None,
+) -> dict[str, Any] | None:
+    """Lấy danh sách bộ từ đã publish và chọn ngẫu nhiên 1 bộ từ."""
     resp = ctx.api.get(
         "/decks",
         path_template="/decks",
@@ -95,18 +113,19 @@ def _pick_random_deck(ctx: Context, owner_type: str = "SYSTEM") -> dict[str, Any
     if not isinstance(data, dict):
         return None
     content = data.get("content") or []
+    if exclude_owner_id is not None:
+        content = [d for d in content if d.get("ownerId") != exclude_owner_id]
     if not content:
         return None
     return ctx.rand.choice(content)
 
 
-def _pick_random_card(ctx: Context) -> dict[str, Any] | None:
-    """Chọn ngẫu nhiên 1 thẻ từ một topic bất kỳ của bộ từ hệ thống."""
-    deck = _pick_random_deck(ctx, owner_type="SYSTEM")
-    if not deck or "id" not in deck:
-        return None
+def _pick_cards_from_deck(ctx: Context, deck: dict[str, Any]) -> list[dict[str, Any]]:
+    """Lấy danh sách thẻ từ một topic ngẫu nhiên của bộ từ."""
+    deck_id = deck.get("id")
+    if not deck_id:
+        return []
 
-    deck_id = deck["id"]
     topics_resp = ctx.api.get(
         f"/decks/{deck_id}/topics",
         path_template="/decks/{id}/topics",
@@ -114,12 +133,12 @@ def _pick_random_card(ctx: Context) -> dict[str, Any] | None:
     )
     topics = _extract_data(topics_resp)
     if not isinstance(topics, list) or not topics:
-        return None
+        return []
 
     topic = ctx.rand.choice(topics)
     topic_id = topic.get("id")
     if not topic_id:
-        return None
+        return []
 
     cards_resp = ctx.api.get(
         f"/topics/{topic_id}/cards",
@@ -128,6 +147,20 @@ def _pick_random_card(ctx: Context) -> dict[str, Any] | None:
     )
     cards = _extract_data(cards_resp)
     if not isinstance(cards, list) or not cards:
+        return []
+    return cards
+
+
+def _pick_random_card(ctx: Context, owner_type: str = "SYSTEM") -> dict[str, Any] | None:
+    """Chọn ngẫu nhiên 1 thẻ từ một topic bất kỳ của bộ từ."""
+    deck = _pick_random_deck(ctx, owner_type=owner_type)
+    if not deck and owner_type != "SYSTEM":
+        deck = _pick_random_deck(ctx, owner_type="SYSTEM")
+    if not deck:
+        return None
+
+    cards = _pick_cards_from_deck(ctx, deck)
+    if not cards:
         return None
     return ctx.rand.choice(cards)
 
@@ -135,7 +168,10 @@ def _pick_random_card(ctx: Context) -> dict[str, Any] | None:
 def list_decks(ctx: Context) -> None:
     """Lấy danh sách bộ từ đã phát hành và xem chi tiết 1 bộ từ."""
     try:
-        deck = _pick_random_deck(ctx, owner_type="SYSTEM")
+        owner_type = ctx.rand.choices(["SYSTEM", "USER"], weights=[0.7, 0.3], k=1)[0]
+        deck = _pick_random_deck(ctx, owner_type=owner_type)
+        if not deck and owner_type != "SYSTEM":
+            deck = _pick_random_deck(ctx, owner_type="SYSTEM")
         if deck and "id" in deck:
             deck_id = deck["id"]
             ctx.api.get(
@@ -150,28 +186,14 @@ def list_decks(ctx: Context) -> None:
 def list_topics(ctx: Context) -> None:
     """Lấy danh sách topic của 1 bộ từ và xem danh sách thẻ của 1 topic."""
     try:
-        deck = _pick_random_deck(ctx, owner_type="SYSTEM")
+        owner_type = ctx.rand.choices(["SYSTEM", "USER"], weights=[0.7, 0.3], k=1)[0]
+        deck = _pick_random_deck(ctx, owner_type=owner_type)
+        if not deck and owner_type != "SYSTEM":
+            deck = _pick_random_deck(ctx, owner_type="SYSTEM")
         if not deck or "id" not in deck:
             return
 
-        deck_id = deck["id"]
-        topics_resp = ctx.api.get(
-            f"/decks/{deck_id}/topics",
-            path_template="/decks/{id}/topics",
-            module="vocabulary",
-        )
-        topics = _extract_data(topics_resp)
-        if not isinstance(topics, list) or not topics:
-            return
-
-        topic = ctx.rand.choice(topics)
-        topic_id = topic.get("id")
-        if topic_id:
-            ctx.api.get(
-                f"/topics/{topic_id}/cards",
-                path_template="/topics/{id}/cards",
-                module="vocabulary",
-            )
+        _pick_cards_from_deck(ctx, deck)
     except Exception as exc:
         logger.warning("Lỗi list_topics (user=%s): %s", ctx.user.get("username"), exc)
 
@@ -191,7 +213,8 @@ def review_card(ctx: Context) -> None:
         if isinstance(due_cards, list) and due_cards:
             card = ctx.rand.choice(due_cards)
         else:
-            card = _pick_random_card(ctx)
+            owner_type = ctx.rand.choices(["SYSTEM", "USER"], weights=[0.7, 0.3], k=1)[0]
+            card = _pick_random_card(ctx, owner_type=owner_type)
 
         if not card or "id" not in card:
             return
@@ -206,6 +229,34 @@ def review_card(ctx: Context) -> None:
         )
     except Exception as exc:
         logger.warning("Lỗi review_card (user=%s): %s", ctx.user.get("username"), exc)
+
+
+def study_other_deck(ctx: Context) -> None:
+    """Học ngẫu nhiên các thẻ từ bộ từ đã publish của người dùng khác."""
+    try:
+        my_user_id = _get_current_user_id(ctx)
+        deck = _pick_random_deck(ctx, owner_type="USER", exclude_owner_id=my_user_id)
+        if not deck:
+            return
+
+        cards = _pick_cards_from_deck(ctx, deck)
+        if not cards:
+            return
+
+        sample_count = min(len(cards), ctx.rand.randint(1, 3))
+        for card in ctx.rand.sample(cards, k=sample_count):
+            card_id = card.get("id")
+            if not card_id:
+                continue
+            grade = ctx.rand.choices([0, 1, 2, 3], weights=[1, 2, 4, 3], k=1)[0]
+            ctx.api.post(
+                f"/flashcards/{card_id}/srs",
+                path_template="/flashcards/{id}/srs",
+                module="vocabulary",
+                json={"grade": grade},
+            )
+    except Exception as exc:
+        logger.warning("Lỗi study_other_deck (user=%s): %s", ctx.user.get("username"), exc)
 
 
 def star_card(ctx: Context) -> None:
@@ -294,11 +345,47 @@ def create_user_deck(ctx: Context) -> None:
         logger.warning("Lỗi create_user_deck (user=%s): %s", ctx.user.get("username"), exc)
 
 
+def publish_user_deck(ctx: Context) -> None:
+    """Công khai (publish) một bộ từ cá nhân chưa phát hành và có ít nhất 1 thẻ."""
+    try:
+        resp = ctx.api.get(
+            "/users/me/decks",
+            path_template="/users/me/decks",
+            module="vocabulary",
+        )
+        decks = _extract_data(resp)
+        if not isinstance(decks, list) or not decks:
+            return
+
+        publishable = [
+            d
+            for d in decks
+            if d.get("id") is not None
+            and d.get("status") != "PUBLISHED"
+            and (d.get("cardCount") or 0) > 0
+        ]
+        if not publishable:
+            return
+
+        deck = ctx.rand.choice(publishable)
+        deck_id = deck["id"]
+        ctx.api.put(
+            f"/decks/{deck_id}/publication",
+            path_template="/decks/{id}/publication",
+            module="vocabulary",
+            json={"published": True},
+        )
+    except Exception as exc:
+        logger.warning("Lỗi publish_user_deck (user=%s): %s", ctx.user.get("username"), exc)
+
+
 ACTIONS: list[Action] = [
     Action(name="vocabulary.list_decks", fn=list_decks),
     Action(name="vocabulary.list_topics", fn=list_topics),
     Action(name="vocabulary.review_card", fn=review_card),
+    Action(name="vocabulary.study_other_deck", fn=study_other_deck),
     Action(name="vocabulary.star_card", fn=star_card),
     Action(name="vocabulary.hide_card", fn=hide_card),
     Action(name="vocabulary.create_user_deck", fn=create_user_deck),
+    Action(name="vocabulary.publish_user_deck", fn=publish_user_deck),
 ]
