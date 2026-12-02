@@ -49,8 +49,19 @@ class ApiClient:
             return data.get("accessToken")
         return None
 
+    def clear_auth(self) -> None:
+        """Xóa accessToken và toàn bộ cookie xác thực hiện tại."""
+        self.token = None
+        self.client.cookies.clear()
+
+    def switch_user(self, user: dict[str, Any]) -> None:
+        """Chuyển sang tài khoản mới và xóa token/cookie của tài khoản cũ."""
+        self.clear_auth()
+        self.user = user
+
     def login(self) -> bool:
         """Đăng nhập bằng username/password và lưu JWT accessToken."""
+        self.clear_auth()
         username = self.user.get("username", "")
         password = self.user.get("password", "")
         response = self.request(
@@ -59,6 +70,7 @@ class ApiClient:
             path_template="/auth/login",
             module="auth",
             _skip_auth_retry=True,
+            _no_auth=True,
             json={"username": username, "password": password},
         )
         if response is None or response.status_code != 200:
@@ -82,6 +94,7 @@ class ApiClient:
             path_template="/auth/refresh",
             module="auth",
             _skip_auth_retry=True,
+            _no_auth=True,
         )
         if response is None or response.status_code != 200:
             return False
@@ -94,15 +107,17 @@ class ApiClient:
         return True
 
     def logout(self) -> None:
-        """Đăng xuất và xóa token hiện tại."""
-        self.request(
-            "POST",
-            "/auth/logout",
-            path_template="/auth/logout",
-            module="auth",
-            _skip_auth_retry=True,
-        )
-        self.token = None
+        """Đăng xuất và xóa token, cookie hiện tại."""
+        try:
+            self.request(
+                "POST",
+                "/auth/logout",
+                path_template="/auth/logout",
+                module="auth",
+                _skip_auth_retry=True,
+            )
+        finally:
+            self.clear_auth()
 
     def _record(
         self,
@@ -203,6 +218,7 @@ class ApiClient:
                     latency_ms=latency_ms,
                     error="UNAUTHORIZED",
                 )
+                self.token = None
                 if self.refresh_access_token() or self.login():
                     return self.request(
                         method,
@@ -244,5 +260,6 @@ class ApiClient:
         return self.request("DELETE", path, **kwargs)
 
     def close(self) -> None:
-        """Đóng httpx.Client."""
+        """Xóa token/cookie và đóng httpx.Client."""
+        self.clear_auth()
         self.client.close()
