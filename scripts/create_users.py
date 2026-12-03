@@ -69,10 +69,10 @@ def random_vietnamese_name() -> str:
 def build_username(full_name: str, used_usernames: set[str]) -> str:
     """Tạo username không trùng từ họ tên tiếng Việt."""
     parts = strip_accents(full_name).lower().split()
-    base = f"{parts[-1]}_{parts[0]}"
+    base = f"{parts[-1]}{parts[0]}"
     while True:
         suffix = random.randint(1000, 99999)
-        candidate = f"{base}_{suffix}"
+        candidate = f"{base}{suffix}"
         if candidate not in used_usernames:
             used_usernames.add(candidate)
             return candidate

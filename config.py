@@ -44,7 +44,7 @@ WEIGHTS: dict[str, float] = {
     "premium.view_plans": 0.15,
     "premium.view_subscription": 0.2,
     "premium.view_transactions": 0.1,
-    "premium.create_transaction": 0.02,
+    "premium.create_transaction": 0.01,
     "report.create_report": 0.02,
     "report.list_my_reports": 0.05,
     "gamification.view_levels": 0.25,
@@ -57,6 +57,6 @@ WEIGHTS: dict[str, float] = {
 SESSION: dict[str, int | float] = {
     "actions_min": 5,
     "actions_max": 20,
-    "sleep_min": 30.0,
-    "sleep_max": 180.0,
+    "sleep_min": 5.0,
+    "sleep_max": 20.0,
 }
