@@ -14,8 +14,10 @@ from modules.base import Action, Context
 from modules.battle.actions import ACTIONS as BATTLE_ACTIONS
 from modules.community.actions import ACTIONS as COMMUNITY_ACTIONS
 from modules.gamification.actions import ACTIONS as GAMIFICATION_ACTIONS
+from modules.learning.actions import ACTIONS as LEARNING_ACTIONS
 from modules.premium.actions import ACTIONS as PREMIUM_ACTIONS
 from modules.report.actions import ACTIONS as REPORT_ACTIONS
+from modules.speaking.actions import ACTIONS as SPEAKING_ACTIONS
 from modules.vocabulary.actions import ACTIONS as VOCABULARY_ACTIONS
 
 logger = get_logger("SESSION")
@@ -23,6 +25,8 @@ logger = get_logger("SESSION")
 ALL_ACTIONS: list[Action] = [
     *AUTH_ACTIONS,
     *VOCABULARY_ACTIONS,
+    *LEARNING_ACTIONS,
+    *SPEAKING_ACTIONS,
     *COMMUNITY_ACTIONS,
     *GAMIFICATION_ACTIONS,
     *BATTLE_ACTIONS,

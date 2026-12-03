@@ -54,20 +54,19 @@ def _extract_data(response: Any) -> Any:
     return payload.get("data")
 
 
-def _upload_random_image(ctx: Context) -> str | None:
-    """Chọn ngẫu nhiên 1 ảnh trong data/images/, upload qua R2 và verify lấy verifiedFileKey."""
+def _list_sample_images() -> list[Path]:
+    """Liệt kê các file ảnh hợp lệ trong thư mục data/images/."""
     if not IMAGES_DIR.exists():
-        return None
-
-    image_files = [
+        return []
+    return [
         p
         for p in IMAGES_DIR.iterdir()
         if p.is_file() and p.suffix.lower() in ALLOWED_IMAGE_EXTS
     ]
-    if not image_files:
-        return None
 
-    image_path = ctx.rand.choice(image_files)
+
+def _upload_image_file(ctx: Context, image_path: Path) -> str | None:
+    """Upload một file ảnh qua R2 và verify lấy verifiedFileKey."""
     content_type, _ = mimetypes.guess_type(image_path.name)
     if not content_type:
         content_type = "image/jpeg"
@@ -112,6 +111,30 @@ def _upload_random_image(ctx: Context) -> str | None:
     if not isinstance(verify_data, dict):
         return None
     return verify_data.get("verifiedFileKey")
+
+
+def _upload_random_image(ctx: Context) -> str | None:
+    """Chọn ngẫu nhiên 1 ảnh trong data/images/, upload qua R2 và verify lấy verifiedFileKey."""
+    image_files = _list_sample_images()
+    if not image_files:
+        return None
+    return _upload_image_file(ctx, ctx.rand.choice(image_files))
+
+
+def _upload_random_images(ctx: Context, min_count: int = 1, max_count: int = 3) -> list[str]:
+    """Chọn ngẫu nhiên từ min_count đến max_count ảnh không trùng nhau và upload qua R2."""
+    image_files = _list_sample_images()
+    if not image_files:
+        return []
+
+    target_count = min(ctx.rand.randint(min_count, max_count), len(image_files))
+    selected = ctx.rand.sample(image_files, target_count)
+    uploaded: list[str] = []
+    for image_path in selected:
+        key = _upload_image_file(ctx, image_path)
+        if key:
+            uploaded.append(key)
+    return uploaded
 
 
 def _get_posts(ctx: Context, limit: int = 20, group_id: int | None = None) -> list[dict[str, Any]]:
@@ -315,7 +338,7 @@ def like_comment(ctx: Context) -> None:
 
 
 def create_post(ctx: Context) -> None:
-    """Đăng bài viết mới vào một nhóm cộng đồng (40% xác suất đính kèm ảnh nếu có)."""
+    """Đăng bài viết mới vào một nhóm cộng đồng (40% xác suất đính kèm 1-3 ảnh nếu có)."""
     try:
         groups_resp = ctx.api.get("/post-groups", path_template="/post-groups", module="community")
         groups = _extract_data(groups_resp)
@@ -330,9 +353,7 @@ def create_post(ctx: Context) -> None:
         sample = ctx.rand.choice(SAMPLE_POSTS)
         media_urls: list[str] = []
         if ctx.rand.random() < 0.40:
-            image_key = _upload_random_image(ctx)
-            if image_key:
-                media_urls.append(image_key)
+            media_urls = _upload_random_images(ctx, 1, 3)
 
         ctx.api.post(
             "/posts",

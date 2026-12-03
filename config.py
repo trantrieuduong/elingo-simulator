@@ -52,6 +52,13 @@ WEIGHTS: dict[str, float] = {
     "gamification.view_leaderboard_history": 0.1,
     "battle.play_match": 0.1,
     "battle.view_history": 0.2,
+    "learning.browse_lessons": 0.4,
+    "learning.view_lesson_detail": 0.35,
+    "learning.submit_dictation": 0.3,
+    "learning.submit_shadowing": 0.2,
+    "speaking.browse_rooms": 0.3,
+    "speaking.view_history": 0.2,
+    "speaking.practice_session": 0.1,
 }
 
 SESSION: dict[str, int | float] = {
