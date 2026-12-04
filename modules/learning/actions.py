@@ -132,7 +132,7 @@ def _build_words_accuracy(ctx: Context, transcript: str) -> list[dict[str, Any]]
     return [
         {
             "word": word,
-            "accuracy": round(ctx.rand.uniform(60.0, 100.0), 2),
+            "accuracy": ctx.rand.randint(60, 100),
         }
         for word in words[:100]
     ]
@@ -221,8 +221,11 @@ def submit_shadowing(ctx: Context) -> None:
         if not segments:
             return
 
-        segment = segments[0] # Chọn segment đầu tiên để submit shadowing
-        segment_id = segment.get("id")
+        segment = [seg for seg in segments if seg.get("userProgress", None) == None]
+        if not segment:
+            return
+        segment = segment[0]
+        segment_id = segment.get("id", None)
         if segment_id is None:
             return
 
