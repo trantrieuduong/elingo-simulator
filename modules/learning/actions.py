@@ -221,7 +221,7 @@ def submit_shadowing(ctx: Context) -> None:
         if not segments:
             return
 
-        segment = segments.get(0)
+        segment = segments[0] # Chọn segment đầu tiên để submit shadowing
         segment_id = segment.get("id")
         if segment_id is None:
             return
