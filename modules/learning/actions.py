@@ -221,7 +221,7 @@ def submit_shadowing(ctx: Context) -> None:
         if not segments:
             return
 
-        segment = ctx.rand.choice(segments)
+        segment = segments.get(0)
         segment_id = segment.get("id")
         if segment_id is None:
             return
