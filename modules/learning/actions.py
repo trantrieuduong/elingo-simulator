@@ -207,6 +207,18 @@ def submit_dictation(ctx: Context) -> None:
         logger.warning("Lỗi submit_dictation (user=%s): %s", ctx.user.get("username"), exc)
 
 
+def _pick_shadowing_segment(ctx: Context, segments: list[dict[str, Any]]) -> dict[str, Any]:
+    """Ưu tiên chọn ngẫu nhiên segment chưa shadowing, fallback về chọn ngẫu nhiên toàn bộ."""
+    unshadowed = [
+        seg
+        for seg in segments
+        if not isinstance(seg.get("userProgress"), dict)
+        or (seg["userProgress"].get("shadowingAttemptCount") or 0) == 0
+    ]
+    pool = unshadowed if unshadowed else segments
+    return ctx.rand.choice(pool)
+
+
 def submit_shadowing(ctx: Context) -> None:
     """Upload audio mẫu và nộp kết quả luyện nói shadowing cho một segment."""
     try:
@@ -221,23 +233,25 @@ def submit_shadowing(ctx: Context) -> None:
         if not segments:
             return
 
-        segment = [seg for seg in segments if seg.get("userProgress", None) == None]
-        if not segment:
-            return
-        segment = segment[0]
-        segment_id = segment.get("id", None)
+        segment = _pick_shadowing_segment(ctx, segments)
+        segment_id = segment.get("id")
         if segment_id is None:
             return
 
         audio_key = _upload_random_audio(ctx)
         if not audio_key:
+            logger.warning(
+                "Không upload được audio mẫu cho submit_shadowing (user=%s, lesson_id=%s)",
+                ctx.user.get("username"),
+                lesson_id,
+            )
             return
 
         transcript = str(segment.get("transcriptNormalized") or segment.get("transcriptOriginal") or "")
         words_accuracy = _build_words_accuracy(ctx, transcript)
         score = ctx.rand.randint(65, 98)
 
-        ctx.api.patch(
+        resp = ctx.api.patch(
             f"/lessons/{lesson_id}/segments/{segment_id}/shadowing-progress",
             path_template="/lessons/{lessonId}/segments/{segmentId}/shadowing-progress",
             module="learning",
@@ -248,6 +262,15 @@ def submit_shadowing(ctx: Context) -> None:
                 "audioUrl": audio_key,
             },
         )
+        if resp is None or resp.status_code >= 400:
+            status = resp.status_code if resp is not None else "NETWORK_ERROR"
+            logger.warning(
+                "Nộp shadowing thất bại (user=%s, lesson_id=%s, segment_id=%s, status=%s)",
+                ctx.user.get("username"),
+                lesson_id,
+                segment_id,
+                status,
+            )
     except Exception as exc:
         logger.warning("Lỗi submit_shadowing (user=%s): %s", ctx.user.get("username"), exc)
 
